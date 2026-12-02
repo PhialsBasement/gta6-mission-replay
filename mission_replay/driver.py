@@ -142,9 +142,9 @@ class ReplayDriver(menu_driver.MenuDriver):
         self.run = self.progress = self.run_mission = None
 
     def unrestored(self):
-        """[(title, change text)] of kept results whose changes were never restored."""
+        """[(title, Change)] of kept results whose changes were never restored."""
         titles = {m.key: m.title for _, variants in self.groups for m in variants}
-        return [(titles[key], c.text) for key, outcome in self.results.items() for c in outcome.changes]
+        return [(titles[key], c) for key, outcome in self.results.items() for c in outcome.changes]
 
 
 def run_menu(repl, x, y):
@@ -166,11 +166,20 @@ def run_menu(repl, x, y):
         report_unrestored(driver)
 
 
+def undo_command(change):
+    """The `call` command that undoes a native change by hand, or None for a contact byte."""
+    if change.undo is None:
+        return None
+    native, args = change.undo.text.rstrip(")").split("(")
+    return "./mission-replay call %s %s" % (native, args.replace(",", " "))
+
+
 def report_unrestored(driver):
-    """Restore is only reachable while the driver runs: say what stays changed."""
+    """Restore is only reachable while the driver runs: say what stays changed, and how to undo it."""
     left = driver.unrestored()
     if not left:
         return
     print("These replay changes were not restored and stay in the game (saving keeps them):")
-    for title, text in left:
-        print("  %s: %s" % (title, text))
+    for title, change in left:
+        command = undo_command(change)
+        print("  %s: %s; undo: %s" % (title, change.text, command or "only Restore sets a contact back"))

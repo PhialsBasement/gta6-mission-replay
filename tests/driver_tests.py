@@ -6,7 +6,7 @@ import struct
 import sys
 
 from mission_replay import layout as L
-from mission_replay.driver import COMBO_BUTTONS, ReplayDriver
+from mission_replay.driver import COMBO_BUTTONS, ReplayDriver, undo_command
 from mission_replay.engine import BASE, Engine, ReadError, Record
 from mission_replay.missions import PAGE_CONFIRM, load_missions
 from mission_replay.natives import (CTX_RESULT_SLOT, CTX_SLOTS, MAX_SLOTS, NATIVES, RESULT_SENTINEL, Native, NativeCaller,
@@ -918,8 +918,14 @@ def test_quit_reports_only_changes_not_restored():
     # linda_blocked_game: cc9c15c2 completed, its content off, LINDA unavailable
     replay_changes = [(BOP_TITLE, "04a918b0(6dd7381204b5084d8ffff5610071111e,1)"), (BOP_TITLE, "03cce580(cc9c15c2,7)"),
                       (BOP_TITLE, "contact 2b393413 available")]
+    listed = [(title, c.text) for title, c in after_replay]
     check("after a replay, quitting lists its changes; after its Restore, nothing",
-          after_replay == replay_changes and d.unrestored() == [], "%s then %s" % (after_replay, d.unrestored()))
+          listed == replay_changes and d.unrestored() == [], "%s then %s" % (listed, d.unrestored()))
+    # Each native change is undone by its undo step: content off, and bit 7 set again with 03cd8a00
+    commands = [undo_command(c) for _, c in after_replay]
+    expected = ["./mission-replay call 04a918b0 6dd7381204b5084d8ffff5610071111e 0",
+                "./mission-replay call 03cd8a00 cc9c15c2 7", None]
+    check("the quit report's undo commands are the Restore steps as `call` lines", commands == expected, str(commands))
 
 
 def test_combo_cross_does_not_select():
