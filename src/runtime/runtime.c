@@ -57,41 +57,19 @@ extern u32 game_frame_counter;
 #define USER_MIN 0x10000ull
 #define USER_MAX 0x800000000000ull
 
-#define RESULT_OK 1
-/* Failure codes: 0x2000 UI requests, 0x3000 call requests */
-#define FAIL_KIND          0x2001
-#define FAIL_VIEW          0x2002
-#define FAIL_VIEW_NOT_READY 0x2003
-#define FAIL_MOVIE         0x2004
-#define FAIL_ROOT          0x2005
-#define FAIL_ROOT_CLASS    0x2006
-#define FAIL_ROOT_SLOT     0x2007
-#define FAIL_MGR           0x2008
-#define FAIL_CALL_FALSE    0x2009
-#define FAIL_COMP          0x200A
-#define FAIL_DRAW_LIST     0x200B
-#define FAIL_CALL_RANGE    0x3001
-
-/* UI request kinds */
-enum { REQ_SET = 1, REQ_HIDE = 2, REQ_SET_NUMBER = 3, REQ_REGISTER = 4, REQ_UNREGISTER = 5 };
-
-#define MAILBOX_MAGIC 0x3254534554554E4Dull   /* the runtime mailbox; mission_replay/layout.py MAGIC */
+#include "mailbox.h"
 
 /* Pad slot and the bytes PadMgr_UpdateAll tests before it calls Emit */
 #define PAD_SLOT_COUNT 4
 #define PAD_MASK 0x30
 #define PAD_AXES 0x38                        /* LX, LY, RX, RY, L2, R2: six floats */
-#define PAD_AXIS_COUNT 6
 #define PAD_CONNECTED 0x45C
 #define PAD_STATE 0x45D
-#define BUTTON_COUNT 16
 #define BUTTON_CROSS 0x0040u
 #define BUTTON_SQUARE 0x0080u
 #define BUTTON_L3 0x0200u
 /* L3+R3 is the game's focus action, so the menu opens on L3 + Square + Cross held together */
 #define OPEN_COMBO (BUTTON_L3 | BUTTON_SQUARE | BUTTON_CROSS)
-/* The driver renews open_until every poll; a stale or bad value hides input at most this long */
-#define OPEN_MAX_FRAMES 300u
 
 /* UI scene manager, movie view, AS3 root, component, draw list */
 #define MGR_LOCK 5200
@@ -112,72 +90,9 @@ enum { REQ_SET = 1, REQ_HIDE = 2, REQ_SET_NUMBER = 3, REQ_REGISTER = 4, REQ_UNRE
 #define VALUE_MANAGED 0x40
 #define SET_ARG_COUNT 6
 
-/* Driver strings: fixed buffers, the stub ends each with a NUL before use */
-#define TITLE_CAP 64
-#define SEARCH_CAP 64
-#define COUNTER_CAP 16
-#define PATH_CAP 48
-#define DESCRIPTION_CAP 304
-#define ROWS_CAP 1280
-
-/* Each part is written by one side only, and no qword holds bytes of both. */
-struct mailbox {
-	/* 0x000 stub-written */
-	u64 magic;               /* 0x000 MAILBOX_MAGIC */
-	u64 entry;               /* 0x008 runtime menu_frame; 0 = the trampoline skips it (install) */
-	u32 frames;              /* 0x010 gated frames */
-	u32 last_frame;          /* 0x014 game frame counter at the last gated frame */
-	u32 mask;                /* 0x018 first pad's button mask, before any masking */
-	u32 prev_mask;           /* 0x01C mask at the gated frame before */
-	u32 axes[PAD_AXIS_COUNT];/* 0x020 first pad's floats +0x38..+0x4F, raw bits */
-	u8 presses[BUTTON_COUNT];/* 0x038 rising edges per mask bit, mod 256 */
-	u32 combo_presses;       /* 0x048 rising edges of OPEN_COMBO all held */
-	u32 masked_calls;        /* 0x04C Emit calls whose input was hidden for the open menu */
-	u32 done_seq;            /* 0x050 the last UI request run */
-	u32 req_result;          /* 0x054 its RESULT_OK or failure code */
-	u32 req_out;             /* 0x058 Invoke/SetVariable bool; for register: 1 = added */
-	u32 req_out_kind;        /* 0x05C kind of the value Invoke returned */
-	u32 call_done;           /* 0x060 the last call request run */
-	u32 call_result;         /* 0x064 RESULT_OK or FAIL_CALL_RANGE */
-	u64 call_rax;            /* 0x068 what the call returned */
-	u64 reserved0[2];        /* 0x070 */
-	/* 0x080 objects the loader built (install copies them from the loader's mailbox) */
-	u64 view;                /* 0x080 */
-	u64 scene;               /* 0x088 informational */
-	u64 comp;                /* 0x090 */
-	u64 reserved1[3];        /* 0x098 */
-	/* 0x0B0 driver-written */
-	u64 open_until;          /* 0x0B0 low u32: input is hidden while this frame is ahead */
-	u64 req_seq;             /* 0x0B8 low u32; written last, with one qword store */
-	u32 req_kind;            /* 0x0C0 REQ_* */
-	u32 req_search_null;     /* 0x0C4 viper_set: search argument is null */
-	i32 req_highlighted;     /* 0x0C8 viper_set: highlighted row or -1 */
-	u32 reserved2;           /* 0x0CC */
-	u64 req_number;          /* 0x0D0 REQ_SET_NUMBER: f64 bits */
-	u64 call_seq;            /* 0x0D8 low u32; written last, with one qword store */
-	u64 call_fn;             /* 0x0E0 runtime address, inside the eboot's code */
-	u64 call_args[6];        /* 0x0E8 */
-	u64 reserved3[1];        /* 0x118 */
-	char title[TITLE_CAP];               /* 0x120 */
-	char search[SEARCH_CAP];             /* 0x160 */
-	char counter[COUNTER_CAP];           /* 0x1A0 */
-	char path[PATH_CAP];                 /* 0x1B0 REQ_SET_NUMBER variable path */
-	char description[DESCRIPTION_CAP];   /* 0x1E0 */
-	char rows[ROWS_CAP];                 /* 0x310 */
-	u64 native_area[16];     /* 0x810 driver-written: a native's context and args; the stub never reads it */
-};
-_Static_assert(__builtin_offsetof(struct mailbox, presses) == 0x38, "mailbox layout");
-_Static_assert(__builtin_offsetof(struct mailbox, call_rax) == 0x68, "mailbox layout");
-_Static_assert(__builtin_offsetof(struct mailbox, view) == 0x80, "mailbox layout");
-_Static_assert(__builtin_offsetof(struct mailbox, open_until) == 0xB0, "mailbox layout");
-_Static_assert(__builtin_offsetof(struct mailbox, call_args) == 0xE8, "mailbox layout");
-_Static_assert(__builtin_offsetof(struct mailbox, title) == 0x120, "mailbox layout");
-_Static_assert(__builtin_offsetof(struct mailbox, rows) == 0x310, "mailbox layout");
-_Static_assert(__builtin_offsetof(struct mailbox, native_area) == 0x810, "mailbox layout");
-_Static_assert(sizeof(struct mailbox) == 0x890, "mailbox layout");
 
 __attribute__((section(".mailbox"), used))
-struct mailbox mailbox = { .magic = MAILBOX_MAGIC };
+struct runtime_mailbox mailbox = { .magic = RUNTIME_MAGIC };
 
 static const char set_path[] = "root.viper_set";
 static const char hide_path[] = "root.viper_hide";

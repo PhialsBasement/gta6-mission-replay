@@ -15,6 +15,8 @@ typedef unsigned int u32;
 typedef int i32;
 typedef unsigned long long u64;
 
+#include "mailbox.h"
+
 struct gfx_value {               /* GFx Value, 48 bytes */
 	u64 managed[2];
 	u64 object;
@@ -63,7 +65,7 @@ extern u32 game_frame_counter;
 
 /* Steps and results */
 enum { S0_BLOCK, S1_LOAD, S2_VIEW, S3_SCENE, S4_READY, S5_DRAW, S6_INVOKE, STATE_DONE };
-#define STEP_COUNT STATE_DONE
+_Static_assert(STATE_DONE == LOADER_STEP_COUNT, "one result per step");
 #define RESULT_OK 1                        /* 0 = not run yet */
 #define RESULT_WAITING 2
 /* Failure codes: 0x1000 + 0x100 * step + check */
@@ -97,11 +99,8 @@ enum { S0_BLOCK, S1_LOAD, S2_VIEW, S3_SCENE, S4_READY, S5_DRAW, S6_INVOKE, STATE
 #define FAIL_S6_NO_MGR         0x1605
 #define FAIL_S6_INVOKE_FALSE   0x1606
 
-#define MAILBOX_MAGIC 0x3154534554554E4Dull   /* the loader mailbox; mission_replay/install.py LOADER_MAGIC */
-#define INVOKE_NOT_RUN 0xFFFFFFFFu
 
 /* The movie block (S0): menu.gfx, then the reference and the resource Load reads */
-#define MOVIE_CAP     0x10000u
 #define BLOCK_SIZE    (MOVIE_CAP + 0x1000u)
 #define BLOCK_REF     (MOVIE_CAP + 0x00u)     /* {u32 hash, u32 request, u32 flags} */
 #define BLOCK_RES     (MOVIE_CAP + 0x10u)     /* Resource {+8 bytes, +32 u32 len} */
@@ -177,35 +176,9 @@ enum { S0_BLOCK, S1_LOAD, S2_VIEW, S3_SCENE, S4_READY, S5_DRAW, S6_INVOKE, STATE
 #define PAD_CONNECTED 0x45C
 #define PAD_STATE 0x45D
 
-struct mailbox {
-	u64 magic;            /* 0x00 MAILBOX_MAGIC */
-	u64 entry;            /* 0x08 runtime address of menu_frame; 0 = the trampoline skips it */
-	u32 state;            /* 0x10 the step to run next; STATE_DONE once all ran */
-	u32 error;            /* 0x14 0, or the failure code that stopped the loader */
-	u32 movie_len;        /* 0x18 set by the installer once the movie is in the block */
-	u32 frames;           /* 0x1C gated frames run */
-	u32 last_frame;       /* 0x20 game frame counter at the last gated frame */
-	u32 waited;           /* 0x24 frames S4 waited for the view */
-	u64 block;            /* 0x28 S0 */
-	u32 hash;             /* 0x30 S1 */
-	u32 slot;             /* 0x34 S1 */
-	u64 store_entry;      /* 0x38 S1 */
-	u64 def;              /* 0x40 S1 */
-	u64 view;             /* 0x48 S2 */
-	u64 scene;            /* 0x50 S3 */
-	u64 comp;             /* 0x58 S5 */
-	u64 root;             /* 0x60 S6 */
-	u32 invoke;           /* 0x68 S6: Invoke's bool, INVOKE_NOT_RUN before */
-	u32 out_kind;         /* 0x6C S6: kind of the value Invoke returned */
-	u32 result[STEP_COUNT]; /* 0x70 per step: RESULT_* or a failure code */
-};
-_Static_assert(__builtin_offsetof(struct mailbox, block) == 0x28, "mailbox layout");
-_Static_assert(__builtin_offsetof(struct mailbox, invoke) == 0x68, "mailbox layout");
-_Static_assert(__builtin_offsetof(struct mailbox, result) == 0x70, "mailbox layout");
-_Static_assert(sizeof(struct mailbox) == 0x90, "mailbox layout");
 
 __attribute__((section(".mailbox"), used))
-struct mailbox mailbox = { .magic = MAILBOX_MAGIC, .invoke = INVOKE_NOT_RUN };
+struct loader_mailbox mailbox = { .magic = LOADER_MAGIC, .invoke = LOADER_INVOKE_NOT_RUN };
 
 static const char movie_name[] = "viper_menu";
 static const char invoke_path[] = "root.viper_set";
