@@ -26,7 +26,7 @@
 /* UI request kinds */
 enum { REQ_SET = 1, REQ_HIDE = 2, REQ_SET_NUMBER = 3, REQ_REGISTER = 4, REQ_UNREGISTER = 5 };
 
-#define RUNTIME_MAGIC 0x3254534554554E4Dull
+#define RUNTIME_MAGIC 0x594C504552554E4Dull  /* "MNUREPLY" */
 
 /* Driver strings: fixed buffers, the stub ends each with a NUL before use */
 #define TITLE_CAP 64

@@ -3,7 +3,7 @@
 #ifndef LOADER_MAILBOX_H
 #define LOADER_MAILBOX_H
 
-#define LOADER_MAGIC 0x3154534554554E4Dull
+#define LOADER_MAGIC 0x3144414F4C554E4Dull   /* "MNULOAD1" */
 #define LOADER_INVOKE_NOT_RUN 0xFFFFFFFFu
 #define LOADER_STEP_COUNT 7                  /* S0..S6; state = LOADER_STEP_COUNT when done */
 #define MOVIE_CAP 0x10000u                   /* the movie's room at the start of the block */
