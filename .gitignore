@@ -1,5 +1,5 @@
 __pycache__/
 *.pyc
 /src/build/
-/ps5repl/ps5repl.elf
+/payload/build/
 .ruff_cache/

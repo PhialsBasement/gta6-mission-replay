@@ -1,142 +1,104 @@
 # gta6-mission-replay
 
 An in-game menu for GTA VI on a jailbroken PS5 that offers finished story missions again. Pick a
-mission, choose Replay, and its marker comes back on the map; walk in to play it again.
+mission, choose Replay, and its marker comes back on the map; walk in to play it again. Everything
+runs on the console: one payload, no PC.
 
 > **SAVE YOUR GAME FIRST: replaying a mission can break story progression.**
-> The replay changes the story's own state. Saving keeps those changes. Use Restore (below) before
+> The replay changes the story's own state, and saving keeps those changes. Use Restore (below) before
 > you save if you want them gone, and keep a save from before you started.
 
 The menu is drawn by the game itself, with the menu movie from
-[Viper](https://github.com/viper-community/viper). All of the menu's logic runs on your PC and talks
-to the game through the ps5repl payload.
+[Viper](https://github.com/viper-community/viper). Mission Replay talks to the game from a payload,
+using the same kernel-memory approach as [gta6-mnk-mod](https://github.com/PhialsBasement/gta6-mnk-mod).
 
 ## Requirements
 
-- **Game:** GTA VI, PPSA38500, version **01.002.001**. Other versions are refused: the installer
-  checks the game's code before it writes anything.
+- **Game:** GTA VI, `PPSA38500`, version **01.002.001**. Other versions are refused: the payload checks
+  the game's code before it writes anything.
 - **PS5:** jailbroken, able to run ELF payloads built with the
   [ps5-payload-sdk](https://github.com/ps5-payload-dev/sdk), for example through Payload Manager.
-- **PC:** Python 3.9 or newer, on the same network as the PS5. Nothing else is needed to play.
-- **A controller** connected to the PS5 (or Remote Play with a virtual one): the game-side code runs
-  on the game's controller updates.
+- **A controller** connected to the PS5 (or Remote Play with a virtual one).
 
 ## Install
 
-1. **Get the ps5repl payload.** Download `ps5repl.elf` from the latest
-   [gta6-mnk-mod release](https://github.com/PhialsBasement/gta6-mnk-mod/releases), or build it from
-   `ps5repl/` here (see `ps5repl/README.md`). If you already run gta6-mnk-mod, you already have it.
-2. **Start the game** and load your save. Wait until you are in the world.
-3. **Send the payload** to the PS5. With Payload Manager (port 8084):
+1. **Start the game** and load your save.
+2. **Send `mission-replay.elf`** to the PS5 with Payload Manager, the same way as any payload. With
+   Payload Manager's upload port (8084):
    ```
    curl -X POST -H 'X-PLDMGR-Request: 1' -H 'Content-Type: application/octet-stream' \
-        --data-binary @ps5repl.elf \
-        'http://<ps5>:8084/manage:upload?filename=ps5repl.elf&mode=replace'
+        --data-binary @mission-replay.elf \
+        'http://<ps5>:8084/manage:upload?filename=mission-replay.elf&mode=replace'
    ```
-   Then launch it from Payload Manager. A new instance replaces a running one.
-4. **Run Mission Replay** on the PC, from this folder:
-   ```
-   export PS5_HOST=<ps5 ip>
-   ./mission-replay
-   ```
-   (or `python3 -m mission_replay`, or `--host <ps5 ip>` instead of the variable).
+   Then launch it from Payload Manager. You can also send it before starting the game: it waits.
+3. **Wait for the notification.** It says when it is waiting for the world, then
+   **"Mission Replay ready: hold L3 + Square + Cross to open the menu."**
+4. **Open the menu** and choose **Mission Replay**, then a mission, then **Replay**.
+   The result page says **"Marker active: go to the marker"** (with the position) or names what is
+   still blocking the mission.
 
-It checks the game version, installs the game-side code, puts the menu in place, and then waits for
-you to open the menu. It prints each step. Leave it running while you play; **Ctrl-C** hides the menu
-and gives the controller back to the game. Running it again later finds what is already installed and
-starts the menu without writing anything.
-
-`./mission-replay check` shows, without writing anything, what is installed and what the install would
-do.
+The payload keeps running while you play. It stops when the game closes, when you choose
+**Uninstall** in the menu, or when you send a newer copy (the old one hides the menu and lets go).
+`/data/mission-replay/mission-replay.log` has the details if something goes wrong.
 
 ## Controls
 
-| Action | Controller | gta6-mnk-mod keyboard (on foot) |
-|---|---|---|
-| Open / close the menu | **L3 + Square + Cross**, held together | **Left Shift + T + Space** |
-| Move | D-pad Up / Down; L1 / R1 page | Arrow keys; Tab / Q page |
-| Select | Cross | Space or Enter |
-| Back (closes the menu from the first page) | Circle | Backspace or H |
+| Action | Controller |
+|---|---|
+| Open / close the menu | **L3 + Square + Cross**, all held together |
+| Move | D-pad Up / Down; L1 / R1 page |
+| Select | Cross |
+| Back (closes the menu from the first page) | Circle |
 
-While the menu is open the game gets no input. Press the three buttons together: the first one down
-reaches the game for a frame or two before the menu takes over.
+Hold the three buttons together; pressed one after another, the first reaches the game until the
+third arrives.
 
-## What it does
+## What works
 
-The menu lists the 103 story mission titles. Choosing one shows its Replay page; Replay then:
+- **One row per mission title** (103), not per story variant: a title with several variants replays the
+  one you actually played. The confirm page warns when the mission is Jason only or Lucia only, and
+  Replay checks before it changes anything.
+- **Replay** enables the mission's content, switches on its story node (and the node its location is
+  delegated to, for missions like The Cartel Heist), and clears the completed bits. When a contact's
+  "unavailable" flag from your save blocks the mission, Replay clears that too.
+- **Restore** on the result page undoes everything that replay changed. **Saving the game keeps the
+  changes until you restore them.** The last result of each mission stays reachable while the payload
+  runs, through "Last result" on its confirm page.
+- **Not now:** when a mission is held back by something the menu can't change (time of day, a story
+  flag, an unlock, another mission still active), it says so before changing anything.
+- **Not supported yet:** 10 of the 103 titles have no engine node to re-offer.
+- **On a typical save, most titles work.** How many depends on your progress and character.
 
-1. checks that you are playing the right character, and that nothing the menu can't fix is blocking
-   the mission. If something is, it says so and changes nothing;
-2. switches the mission back on in the story's state, step by step, checking each step;
-3. waits up to 8 seconds for the game to show the marker, and tells you where it is.
+## Uninstall
 
-The result page lists what was changed and offers **Restore**.
+Choose **Uninstall** in the menu and confirm. It hides the panel, puts the game's own code back and
+zeroes the payload's code and data. **Restart the game before sending the payload again:** the game
+keeps the panel's objects until it restarts. Replay changes you didn't restore stay in the game.
 
-### What works
+## Build
 
-- **89 of the 103 titles** are expected to work (checked on the author's save with `tools/table.py`;
-  4 more were already on offer there). "Expected to work" means every check the menu can read passes.
-  A few were started from the returned marker in testing; not every one was played through.
-- **Character-specific missions:** 38 of the 132 story keys are Jason only and 25 Lucia only. The
-  Replay row says "Jason only" or "Lucia only"; switch to that character first. Otherwise Replay
-  refuses and changes nothing.
-- **"Not now: …":** something the game itself checks blocks the mission right now, and the menu won't
-  change it. Examples: a time window ("Not now: time": only 17:00 to 10:00 in game; wait or sleep), a
-  story flag, an unlock, another mission still active, a contact on cooldown. Nothing was changed.
-- **"Not supported yet":** 10 titles have no story node the menu can switch back on (for example
-  Prologue). They are listed but can't be replayed.
-- **Missions with several variants:** the menu picks the one you completed on this save, and says so.
+Needs the [ps5-payload-sdk](https://github.com/ps5-payload-dev/sdk) and Python 3.9+ (for the
+generated data). With the SDK at `~/.local/opt/ps5-payload-sdk` (or `PS5_PAYLOAD_SDK` set):
 
-## Restore
+```
+make -C payload            # payload/build/mission-replay.elf
+make -C payload test       # the unit tests, with the system compiler (clang or gcc)
+```
 
-After a replay, its result page has a **Restore** row. It undoes the replay's changes in reverse
-order and checks each one. Leaving the menu keeps the result: open the mission again and choose
-"Last result" to reach Restore.
-
-The results are kept only while `mission-replay` runs. When you quit with changes not restored, it
-prints them with the command that undoes each one by hand, for example
-`./mission-replay call 03cd8a00 cc9c15c2 7` (run it while the menu is not running). A contact made
-available by a replay can only be set back by Restore.
-
-**Uninstall:** quit the menu (Ctrl-C), then `./mission-replay uninstall`. It hides the menu, removes the
-game-side code and puts the game's own code back. The menu's screen objects stay in the game's memory
-until the game restarts, so restart the game before installing again. Uninstall does not undo
-replays: Restore them first.
-
-## Known limitations
-
-- Only v01.002.001 of the game.
-- Restore is only available while the same `mission-replay` run is going.
-- What finishing a mission a second time does to the rest of the story is not known. This is why the
-  save warning matters.
-- A few missions have conditions the menu doesn't decode yet (an area check, a position check). Then
-  the marker may not come; the result says which check is still closed.
-- The menu panel's position is fixed (`--x`, `--y` move it).
-
-## Works with gta6-mnk-mod
-
-Both use the same ps5repl payload, so one running copy serves both. Mission Replay's game-side code
-uses its own free space and doesn't touch gta6-mnk-mod's patches.
-
-## For developers
-
-- `docs/HOW_IT_WORKS.md`: the game mechanism, the stubs, the mailbox and the driver.
-- `src/`: the two game-side stubs (C and assembly). `src/build.sh` rebuilds `src/bin/`, and
-  `src/build.sh --check` confirms the committed binaries match the source (needs clang, nasm, lld).
-- `tests/run_all.py`: every offline test suite. `pip install -r tests/requirements.txt` (unicorn,
-  capstone) for the stub suites; `--eboot` with your own eboot.bin runs the native handlers too.
-- `tools/table.py`, `tools/survey.py`: read-only reports from the live game.
-- `data/`: the mission table and the menu movie.
+The game-side stubs (`src/`) are built separately and committed as binaries; `src/build.sh --check`
+rebuilds them and compares.
 
 ## Credits
 
-- **Viper** ([viper-community/viper](https://github.com/viper-community/viper), GPL-3.0-or-later):
-  the menu movie (`data/viper-menu/menu.gfx`, with its source) and the menu logic that
-  `mission_replay/menu_model.py` ports.
-- **DejaVu fonts:** the menu movie embeds DejaVu Sans (`data/viper-menu/DejaVu-LICENSE`).
-- **ps5repl** from [gta6-mnk-mod](https://github.com/PhialsBasement/gta6-mnk-mod) (GPL-3.0); its
-  page-table write is adapted from CheatRunner (GPL-3.0).
+- **Viper** for the menu movie (`data/viper-menu`, GPL-3.0):
+  https://github.com/viper-community/viper
+- **gta6-mnk-mod** for the PS5 payload plumbing (kernel memory, notifications, instance handling) this
+  payload is modelled on: https://github.com/PhialsBasement/gta6-mnk-mod
+- The menu movie's font is DejaVu Sans; see `data/viper-menu/DejaVu-LICENSE`.
+
+Not affiliated with, endorsed by or sponsored by Rockstar Games or Take-Two Interactive. Use it only
+with a game you own. Provided "as is", without warranty of any kind.
 
 ## License
 
-GPL-3.0 (see `LICENSE`).
+GPL-3.0-or-later; see [LICENSE](LICENSE).

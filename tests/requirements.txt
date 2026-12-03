@@ -1,3 +1,0 @@
-# Optional: only the offline test suites need these (tests/run_all.py)
-unicorn>=2.0
-capstone>=5.0

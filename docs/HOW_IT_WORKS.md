@@ -1,7 +1,7 @@
 # How it works
 
 Three parts: the game's story state (what a replay changes), two small stubs inside the game (the
-menu's screen, the controller and a call slot), and the driver on the PC (all the logic).
+menu's screen, the controller and a call slot), and the payload on the console (all the logic).
 
 Addresses in the code are static addresses of the eboot of v01.002.001, as a disassembler shows it
 loaded at 0. In the running game, address = static + 0x400000.
@@ -40,7 +40,7 @@ hash). Only admitted content gets its location placed. The conditions the job ev
 - a contact cooldown, a story flag, an unlock, an in-game time window, or another mission still
   active.
 
-`conditions.py` evaluates these the way the job does, so the menu can say "Not now: time" before it
+`conditions.c` evaluates these the way the job does, so the menu can say "Not now: time" before it
 changes anything.
 
 ### Locations and delegation
@@ -121,44 +121,45 @@ controller, it:
 
 ### The mailbox
 
-The runtime stub's data starts with its mailbox (`struct mailbox`, 0x890 bytes; `layout.py` is its
-Python copy). Each part is written by one side only:
+The runtime stub's data starts with its mailbox (`struct runtime_mailbox`, 0x890 bytes, in
+`src/runtime/mailbox.h`). Each part is written by one side only:
 
 | Part | Written by | Holds |
 |---|---|---|
 | 0x000..0x07F | stub | magic, `entry`, frame count, pad mask, sticks, press counters, the last request's and call's results |
 | 0x080..0x0AF | installer | the loader's view, scene and component |
-| 0x0B0..0x11F | driver | `open_until` (the lease), the request's sequence and kind, the call's sequence, function and arguments |
-| 0x120..0x80F | driver | the strings for `viper_set` (title, counter, description, rows) |
-| 0x810..0x88F | driver | the **native area**: a native call's context (args pointer, result pointer, count) and its argument slots |
+| 0x0B0..0x11F | payload | `open_until` (the lease), the request's sequence and kind, the call's sequence, function and arguments |
+| 0x120..0x80F | payload | the strings for `viper_set` (title, counter, description, rows) |
+| 0x810..0x88F | payload | the **native area**: a native call's context (args pointer, result pointer, count) and its argument slots |
 
 Sequences and the lease are written last with one aligned 8-byte store, so the stub never sees half
 of a request. **The lease:** input is hidden only while `open_until` is 1 to 300 frames ahead of the
-game's frame counter; the driver renews it every poll while the menu is open. If the driver stops,
+game's frame counter; the payload renews it every poll while the menu is open. If the payload stops,
 the controller comes back to the game within about two seconds.
 
-**The call slot:** a script native's handler takes one argument, a context. The driver writes the
+**The call slot:** a script native's handler takes one argument, a context. The payload writes the
 context into the native area (argument slots, a result slot preset to a sentinel), puts the handler's
 address in `call_fn` and the context's address in `call_args[0]`, then bumps `call_seq`. The stub runs
 it on the game's thread on the next frame and sets `call_done`. Only the five natives in
-`natives.py` are ever called.
+`natives.c` are ever called.
 
-## 3. The driver (`mission_replay/`)
+## 3. The payload (`payload/`)
 
-| Module | Job |
+| File | Job |
 |---|---|
-| `cli.py` | the commands |
-| `install.py` | version check, detection, install, uninstall |
-| `repl.py` | the ps5repl client (read, write, awrite) |
-| `menu_driver.py` | polls the mailbox at 20 Hz; menu input, one UI request in flight, the lease |
-| `menu_model.py` | the menu's pages and selection (a port of Viper's `menu.rs`) |
-| `driver.py`, `pages.py`, `missions.py` | the Mission Replay pages and what each row does |
-| `engine.py` | reads only: mission records, enabled set, status map, locations, redirect lists, the player's character, contacts |
-| `conditions.py` | reads only: the admission conditions |
-| `replay.py` | per-mission data, the variant choice, the steps a state needs, the marker check |
-| `runs.py` | Replay and Restore as queues of small units |
-| `natives.py` | the allow-list and the call slot |
-| `contacts.py` | the contact byte write |
+| `ps5/main.c` | waits for the game and gameplay, installs, then polls the mailbox at 20 Hz until the game closes, Uninstall, or a newer copy |
+| `ps5/kmem.c`, `ps5/target.c`, `ps5/livecode.c` | game memory through the kernel: reads, writes, atomic qwords, code writes |
+| `ps5/system.c` | the clock, `/data/mission-replay/mission-replay.log`, PS5 notifications |
+| `core/install.c` | version check, detection, install, uninstall |
+| `core/mailbox_io.c` | the mailbox reads and writes |
+| `core/menu.c`, `core/pages.c`, `core/driver.c` | the menu's pages and selection (a port of Viper's `menu.rs`), the Mission Replay pages, and what each row does |
+| `core/engine.c` | reads only: mission records, enabled set, status map, locations, redirect lists, the player's character, contacts |
+| `core/conditions.c` | reads only: the admission conditions |
+| `core/replay.c` | per-mission state, the variant choice, the steps a state needs, the marker check |
+| `core/runs.c` | Replay and Restore as queues of small units |
+| `core/natives.c` | the allow-list and the call slot |
+| `core/contacts.c` | the contact byte write |
+| `build/gen/` | the mission table and `menu.gfx` compiled in at build time |
 
 Every pointer and size read from the game is checked before it is followed; a bad one stops the
 replay with "bad engine data" and changes nothing more.
@@ -168,14 +169,14 @@ write, or one marker read), so the menu keeps reading the controller while the g
 the progress page leaves at once: queued steps still finish, so nothing is left half done, and the
 marker wait stops. Only one run at a time (there is one call slot).
 
-**Cross** is both the combo's and the menu's select: the driver ignores menu input in the poll that
+**Cross** is both the combo's and the menu's select: the payload ignores menu input in the poll that
 opened the menu and while L3 or Square is held.
 
 ## 4. Install, detection, uninstall
 
-`install.py` reads before it writes:
+`payload/core/install.c` reads before it writes:
 
-1. **Version:** ps5repl's `base` must be 0x400000, and the bytes of the hook's function, the pad table
+1. **Version:** the game's eboot must be loaded at 0x400000, and the bytes of the hook's function, the pad table
    loads and the five native handlers must equal v01.002.001's.
 2. **Detection:** the hook site, the code gap and the mailbox's magic say what is there: nothing,
    the loader (and its step), the runtime stub (running, or paused with `entry` 0), something partly
