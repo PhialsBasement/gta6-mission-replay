@@ -38,7 +38,7 @@ sleep_ms(unsigned ms) {
 void
 log_open(void) {
   mkdir(LOG_DIR, 0777);
-  g_log = fopen(LOG_PATH, "w");
+  g_log = fopen(LOG_PATH, "a");             /* a second copy must not erase the first's log */
 }
 
 void

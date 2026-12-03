@@ -9,6 +9,7 @@
 #include "missions.h"
 #include "runtime/mailbox.h"
 #include "test.h"
+#include "text.h"
 
 #define GAP_SIZE (GAP_END - GAP_START)
 #define SLACK_SIZE (SLACK_END - SLACK_START)
@@ -175,6 +176,25 @@ test_somebody_elses_code_is_foreign(void) {
         "%s", found.text);
 }
 
+/* --- install --- */
+
+static void
+test_a_quit_request_stops_the_install_while_the_loader_runs(void) {
+  uint64_t magic = LOADER_MAGIC, entry = RT(MENU_FRAME);
+  memory();
+  install_runtime(entry);
+  fake_set64(RT(SLACK_START), magic);
+  fake_put(RT(CODE_START), g_loader_code, g_loader_code_len);
+  fake_set32(RT(SLACK_START) + offsetof(struct loader_mailbox, state), 1);   /* S1: waiting for the movie */
+  fake_clear_writes();
+  fake_set_stop(1);
+  int result = install_run();
+  fake_set_stop(0);
+  CHECK("a newer copy's quit request ends the install at the loader wait, with nothing written",
+        result == -1 && fake_write_count() == 0 && strstr(last_error(), "newer copy") != NULL, "%d writes: %s",
+        fake_write_count(), last_error());
+}
+
 /* --- uninstall --- */
 
 static void
@@ -197,4 +217,5 @@ test_uninstall_restores_the_game(void) {
 TEST_MAIN(test_a_different_base_or_unreadable_code_is_refused, test_gameplay_is_the_move_action_being_active,
           test_a_fresh_game_is_clean, test_a_running_runtime_stub_is_found, test_an_interrupted_install_is_paused,
           test_the_loader_is_found_at_each_step, test_a_loader_that_stopped_is_partial, test_half_installed_is_partial,
-          test_somebody_elses_code_is_foreign, test_uninstall_restores_the_game)
+          test_somebody_elses_code_is_foreign, test_a_quit_request_stops_the_install_while_the_loader_runs,
+          test_uninstall_restores_the_game)

@@ -42,3 +42,15 @@ log_text(const char *fmt, ...) {
   printf("\n");
   va_end(ap);
 }
+
+static int g_stop;
+
+void
+fake_set_stop(int stop) {
+  g_stop = stop;
+}
+
+int
+stop_requested(void) {
+  return g_stop;
+}

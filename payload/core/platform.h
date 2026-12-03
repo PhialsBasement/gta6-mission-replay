@@ -18,6 +18,9 @@ int write_live_code(uint64_t addr, const uint8_t *code, size_t len);
 uint64_t clock_ms(void);
 void sleep_ms(unsigned ms);
 
+/* 1 once a newer copy of the payload asked this one to quit (stays 1); long waits check it. */
+int stop_requested(void);
+
 /* One line for the log. */
 void log_text(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 #endif

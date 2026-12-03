@@ -5,6 +5,6 @@
 
 /* The listening socket, after asking an older copy to quit if one holds the port; -1 on failure. */
 int instance_claim(void);
-/* 1 when a newer copy asked this one to quit (non-blocking). */
-int instance_quit_requested(int listener);
+/* The listening socket from instance_claim stays open until the payload exits; stop_requested()
+ * (platform.h) polls it. */
 #endif

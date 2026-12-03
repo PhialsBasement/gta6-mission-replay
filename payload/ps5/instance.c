@@ -17,6 +17,9 @@
 #define TAKEOVER_STEP_MS 100
 #define REPLY_TIMEOUT_S 1
 
+static int g_listener = -1;
+static int g_quit;
+
 static struct sockaddr_in
 loopback(void) {
   struct sockaddr_in addr;
@@ -64,8 +67,8 @@ ask_running_to_quit(void) {
   close(fd);
 }
 
-int
-instance_claim(void) {
+static int
+claim(void) {
   int fd = open_listener();
   if (fd >= 0 || errno != EADDRINUSE) {
     return fd;
@@ -82,10 +85,17 @@ instance_claim(void) {
 }
 
 int
-instance_quit_requested(int listener) {
+instance_claim(void) {
+  g_listener = claim();
+  return g_listener;
+}
+
+/* 1 when a newer copy sent the quit line on a new connection. */
+static int
+quit_line_arrived(void) {
   struct timeval timeout = {REPLY_TIMEOUT_S, 0};
   char line[sizeof(QUIT_LINE)];
-  int fd = accept(listener, NULL, NULL);
+  int fd = accept(g_listener, NULL, NULL);
   if (fd < 0) {
     return 0;
   }
@@ -99,4 +109,12 @@ instance_quit_requested(int listener) {
   }
   /* Kept open until this copy exits: the new one waits for the port, not for a reply. */
   return 1;
+}
+
+int
+stop_requested(void) {
+  if (!g_quit && g_listener >= 0) {
+    g_quit = quit_line_arrived();
+  }
+  return g_quit;
 }

@@ -411,6 +411,10 @@ run_loader(void) {
   uint32_t seen = ~0u;
   uint64_t since = clock_ms();
   for (;;) {
+    if (stop_requested()) {
+      set_error("replaced by a newer copy during install; it carries on from here");
+      return -1;
+    }
     if (read_loader(&mb) != 0) {
       return -1;
     }

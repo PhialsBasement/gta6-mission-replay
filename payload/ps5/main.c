@@ -28,9 +28,9 @@ static Driver g_driver;
 /* Waits for the game process (WAIT_GAME) or for gameplay; 0, or -1 when a newer copy asked to quit or
  * the game closed while waiting for gameplay. */
 static int
-wait_for(WaitFor what, int listener) {
+wait_for(WaitFor what) {
   for (;;) {
-    if (instance_quit_requested(listener)) {
+    if (stop_requested()) {
       log_text("replaced by a newer copy while waiting");
       return -1;
     }
@@ -82,11 +82,11 @@ uninstall(void) {
 
 /* The menu until the game closes, Uninstall, or a newer copy. */
 static void
-menu_loop(int listener) {
+menu_loop(void) {
   struct runtime_mailbox status;
   uint64_t failing_since = 0;
   for (;;) {
-    if (instance_quit_requested(listener)) {
+    if (stop_requested()) {
       driver_shutdown(&g_driver);
       stopped("replaced by a new copy");
       return;
@@ -138,13 +138,14 @@ main(void) {
   syscall(SYS_thr_set_name, -1, "mission-replay.elf");
   signal(SIGPIPE, SIG_IGN);
   log_open();
+  log_text("--- started");
   int listener = instance_claim();
   if (listener < 0) {
     notify(TITLE ": can't start, an older copy didn't stop");
     return 1;
   }
   notify(TITLE ": waiting for GTA VI");
-  if (wait_for(WAIT_GAME, listener) != 0 || check_version() != 0 || wait_for(WAIT_GAMEPLAY, listener) != 0) {
+  if (wait_for(WAIT_GAME) != 0 || check_version() != 0 || wait_for(WAIT_GAMEPLAY) != 0) {
     close(listener);
     return 0;
   }
@@ -154,7 +155,7 @@ main(void) {
     return 1;
   }
   notify(TITLE " ready: hold L3 + Square + Cross to open the menu.");
-  menu_loop(listener);
+  menu_loop();
   close(listener);
   return 0;
 }

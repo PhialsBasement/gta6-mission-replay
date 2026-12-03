@@ -35,6 +35,9 @@ int fake_write_count(void);
 const FakeWrite *fake_write(int i);
 void fake_clear_writes(void);
 
+/* stop_requested() answers this (a newer copy asked to quit). */
+void fake_set_stop(int stop);
+
 /* The fake clock: clock_ms() returns it, sleep_ms() advances it. */
 void fake_set_clock(uint64_t ms);
 uint64_t fake_clock(void);

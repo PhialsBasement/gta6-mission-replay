@@ -20,6 +20,9 @@
 
 /* pmap: pm_pml4 (kernel VA) then pm_cr3 (physical), 32 bytes in. */
 #define PMAP_PML4_AT 32
+/* Bytes per kernel_copyin. One 57 KB copy (a page of the game's heap is 2 MB) never returned on the
+ * console; copies of up to 1,997 bytes have, and ps5repl copies 256. */
+#define COPYIN_CHUNK 1024ul
 
 static unsigned long g_dmap_base;
 
@@ -102,6 +105,7 @@ target_write(uint64_t addr, const void *buf, size_t len) {
       return -1;
     }
     size_t chunk = page_end - phys < len ? page_end - phys : len;
+    chunk = chunk < COPYIN_CHUNK ? chunk : COPYIN_CHUNK;
     if (kernel_copyin(p, (intptr_t)(g_dmap_base + phys), chunk)) {
       return -1;
     }
