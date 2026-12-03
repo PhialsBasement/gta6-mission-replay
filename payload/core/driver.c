@@ -43,6 +43,7 @@ driver_start(Driver *d, const struct runtime_mailbox *status) {
   d->last = *status;
   d->sent_seq = (uint32_t)status->req_seq;
   d->reported_seq = d->sent_seq;
+  d->shown = 1;                             /* the loader leaves its test page up: the first poll hides it */
 }
 
 /* --- requests --- */

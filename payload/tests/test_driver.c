@@ -323,6 +323,16 @@ test_the_character_check_is_on_the_confirm_page_too(void) {
 }
 
 static void
+test_the_first_poll_hides_the_loaders_test_page(void) {
+  world_with(BABYSITTING, 0);
+  poll_once();
+  const FakeRequest *first = fstub_request(0);
+  CHECK("with the menu closed, the first poll sends one hide request (the loader's page goes away)",
+        fstub_request_count() == 1 && first != NULL && first->kind == REQ_HIDE, "%d requests",
+        fstub_request_count());
+}
+
+static void
 test_the_menu_stays_shut_without_the_combo(void) {
   world_with(BABYSITTING, 0);
   click(BIT_CROSS);
@@ -347,4 +357,4 @@ TEST_MAIN(test_up_wraps_and_scrolls_the_window, test_page_down_stops_at_the_end,
           test_confirm_shows_the_character_and_the_warning, test_the_combo_opens_and_closes_the_menu_and_the_lease,
           test_a_replay_runs_to_the_marker_and_restore_puts_it_back, test_back_during_the_wait_leaves_the_result_on_the_mission,
           test_a_lucia_mission_is_refused_while_jason_plays, test_the_character_check_is_on_the_confirm_page_too,
-          test_the_menu_stays_shut_without_the_combo, test_an_uninstall_request_closes_the_menu_for_the_caller)
+          test_the_first_poll_hides_the_loaders_test_page, test_the_menu_stays_shut_without_the_combo, test_an_uninstall_request_closes_the_menu_for_the_caller)
